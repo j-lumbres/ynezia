@@ -59,7 +59,13 @@ const FLOWERS = [
   [0.85, 0.29, "tulip", 44, "rose"], [0.47, 0.33, "lily", 84, "white"], [0.70, 0.35, "tulip", 46, "white"],
   [0.30, 0.38, "lily", 80, "rose"], [0.58, 0.40, "tulip", 48, "blush"], [0.12, 0.42, "bud", 22, "white"],
   [0.90, 0.44, "bud", 22, "stargazer"], [0.42, 0.52, "lily", 76, "stargazer"], [0.62, 0.55, "lily", 76, "blush"],
-  [0.24, 0.55, "bud", 24, "hotpink"], [0.78, 0.56, "bud", 24, "blush"]
+  [0.24, 0.55, "bud", 24, "hotpink"], [0.78, 0.56, "bud", 24, "blush"],
+  [0.48, 0.06, "bud", 24, "white"], [0.35, 0.11, "tulip", 42, "stargazer"], [0.66, 0.12, "lily", 74, "white"],
+  [0.20, 0.22, "bud", 24, "blush"], [0.80, 0.17, "bud", 24, "rose"], [0.44, 0.20, "tulip", 44, "rose"],
+  [0.57, 0.22, "lily", 78, "stargazer"], [0.28, 0.27, "lily", 74, "white"], [0.73, 0.30, "lily", 76, "rose"],
+  [0.40, 0.36, "tulip", 44, "hotpink"], [0.64, 0.33, "bud", 24, "white"], [0.15, 0.38, "lily", 70, "hotpink"],
+  [0.88, 0.34, "lily", 70, "blush"], [0.53, 0.48, "lily", 78, "rose"], [0.34, 0.53, "tulip", 44, "blush"],
+  [0.69, 0.50, "tulip", 44, "stargazer"]
 ];
 const TIE_Y = 0.80, BOTTOM_Y = 0.985;
 
@@ -241,7 +247,7 @@ function drawFrame(now) {
 
   // once it has bloomed, the bouquet turns slowly around its stems like it sits on a turntable
   const since = Math.max(0, now - finish);
-  const turn = 0.24 * since * since / (since + 2);
+  const turn = 0.17 * since * since / (since + 2);
   const cs = Math.cos(turn), sn = Math.sin(turn);
   const project = (x, y, z) => {
     const dx = x - tie[0];
@@ -347,7 +353,7 @@ function resize() {
 
   // the outer 8 columns on each side are mostly empty, so a narrow screen can let them run off the edge
   const portrait = usableH > usableW * 1.2;
-  const visibleCols = portrait ? COLS - 16 : COLS;
+  const visibleCols = portrait ? COLS - 6 : COLS;
   // leave a strip under the bouquet for the message
   const msgSpace = 64;
   cellW = Math.min(usableW * 0.98 / visibleCols, (usableH - msgSpace) * 0.96 / (ROWS * 2));
