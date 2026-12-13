@@ -13,15 +13,14 @@
 html,body{margin:0;height:100%;background:#06040a;overflow:hidden;overscroll-behavior:none}
 body{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas{position:fixed;inset:0;display:block}
-#msg{position:fixed;left:0;right:0;margin:0;text-align:center;font:400 clamp(17px,4.6vw,22px)/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:.02em;color:#ffc8e1;opacity:0;transition:opacity 1.6s ease;pointer-events:none}
-#msg.show{opacity:1}
+#msg{position:fixed;left:0;right:0;margin:0;text-align:center;white-space:pre;font:400 clamp(13px,3.6vw,17px)/1.3 Menlo,Monaco,"DejaVu Sans Mono",Consolas,monospace;color:#ffb3d6;text-shadow:0 0 8px rgba(255,110,185,.45);pointer-events:none}
 #safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 </style>
 </head>
 <body>
 <div id="safe"></div>
 <canvas id="art" role="img" aria-label="ASCII bouquet of pink lilies and tulips blooming as snow falls"></canvas>
-<p id="msg">merry christmas palangga &lt;3</p>
+<p id="msg" aria-label="merry christmas palangga &lt;3"></p>
 <script>
 {
 const COLS = 120, ROWS = 72;
@@ -282,6 +281,7 @@ const view = document.getElementById("art");
 const ctx = view.getContext("2d");
 const probe = document.getElementById("safe");
 const msg = document.getElementById("msg");
+const MESSAGE = "merry christmas palangga <3";
 const finish = Math.max(...flowers.map(f => f.bloomStart + f.bloomTime));
 
 // full-screen character grid; the bouquet's 120 x 72 cells sit centered inside it
@@ -346,7 +346,11 @@ function render(ms) {
   prev = ms;
   drawFrame(now);
   toCells();
-  msg.classList.toggle("show", now > finish);
+  // typed out one letter at a time, with a blinking cursor at the end
+  const typed = Math.max(0, Math.min(MESSAGE.length, Math.floor((now - finish) * 12)));
+  const cursor = now > finish && Math.floor(now * 2) % 2 === 0 ? "_" : " ";
+  const text = now > finish ? MESSAGE.slice(0, typed) + cursor : "";
+  if (msg.textContent !== text) msg.textContent = text;
 
   ctx.fillStyle = rgb(BG);
   ctx.fillRect(0, 0, gridCols * cellW, gridRows * cellH);
