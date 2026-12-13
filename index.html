@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ynezia &lt;33</title>
+<meta name="claude:search" content="An animated ASCII art bouquet of pink lilies, tulips and buds that grows on a dark background: green stems rise from a pink ribbon tie, then each flower opens while faint stars twinkle and light snow falls. Made of colored text characters, like a terminal or code-art flower gift. Tap to watch it bloom again.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:rgb(6,4,10);overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="art" role="img" aria-label="ASCII bouquet of pink lilies and tulips blooming as snow falls"></canvas>
+<script>
+{
+const COLS = 120, ROWS = 72;
+const CW = 720, CH = 864;          // drawing space, same as the Python canvas
+const OW = 480, OH = 576;          // offscreen pixels: 4 x 8 per character cell
+const SC = OW / CW;
+const BG = [6, 4, 10];
+const RAMP = " .:-=+*o%#&@";
+const FPS = 30;
+
+const PALETTES = {
+  stargazer: [[190, 10, 90], [255, 150, 200]],
+  blush: [[235, 80, 145], [255, 205, 225]],
+  hotpink: [[215, 15, 110], [255, 110, 185]],
+  white: [[240, 120, 170], [255, 242, 246]],
+  rose: [[170, 20, 75], [245, 120, 165]],
+  peach: [[240, 105, 110], [255, 205, 190]],
+  lilac: [[175, 80, 185], [238, 192, 245]]
+};
+const STEM = [70, 160, 75];
+
+const FLOWERS = [
+  [0.50, 0.12, "bud", 30, "blush"], [0.42, 0.17, "tulip", 56, "hotpink"], [0.59, 0.19, "lily", 99, "rose"],
+  [0.31, 0.22, "bud", 27, "white"], [0.83, 0.25, "bud", 24, "white"], [0.70, 0.27, "tulip", 50, "blush"],
+  [0.34, 0.32, "lily", 96, "stargazer"], [0.50, 0.30, "tulip", 53, "white"], [0.65, 0.38, "lily", 102, "white"],
+  [0.22, 0.38, "bud", 26, "hotpink"], [0.79, 0.40, "bud", 26, "lilac"], [0.46, 0.45, "lily", 93, "blush"],
+  [0.27, 0.50, "tulip", 50, "peach"], [0.73, 0.52, "tulip", 50, "hotpink"], [0.57, 0.53, "bud", 26, "stargazer"],
+  [0.39, 0.58, "bud", 24, "lilac"], [0.45, 0.24, "bud", 26, "lilac"], [0.55, 0.26, "bud", 28, "hotpink"],
+  [0.24, 0.28, "tulip", 48, "rose"], [0.77, 0.33, "lily", 85, "stargazer"], [0.52, 0.37, "lily", 90, "hotpink"],
+  [0.20, 0.45, "lily", 80, "blush"], [0.82, 0.47, "lily", 78, "white"], [0.35, 0.44, "tulip", 50, "white"],
+  [0.61, 0.46, "tulip", 50, "rose"], [0.50, 0.57, "tulip", 48, "stargazer"], [0.30, 0.60, "bud", 26, "blush"],
+  [0.68, 0.60, "bud", 26, "white"], [0.14, 0.34, "bud", 24, "stargazer"], [0.87, 0.38, "bud", 24, "hotpink"]
+];
+const TIE_Y = 0.80, BOTTOM_Y = 0.985;
+
+let seed = 11;
+const rnd = () => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const uni = (a, b) => a + (b - a) * rnd();
+const clamp = x => Math.max(0, Math.min(1, x));
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeOutBack = x => { x = clamp(x); const c = 1.4; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const mix = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+const off = document.createElement("canvas");
+off.width = OW; off.height = OH;
+const g = off.getContext("2d", {willReadFrequently: true});
+
+function path(pts) {
+  g.beginPath();
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+}
+function poly(pts, color) { path(pts); g.closePath(); g.fillStyle = rgb(color); g.fill(); }
+function outline(pts, color, w) { path(pts); g.closePath(); g.strokeStyle = rgb(color); g.lineWidth = w; g.stroke(); }
+function line(pts, color, w) { path(pts); g.strokeStyle = rgb(color); g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round"; g.stroke(); }
+function oval(x, y, rx, ry, color) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = rgb(color); g.fill(); }
+
+function place(pts, cx, cy, spin, tilt, turn) {
+  const cs = Math.cos(spin), ss = Math.sin(spin), ct = Math.cos(turn), st = Math.sin(turn);
+  return pts.map(([x, y]) => {
+    const x1 = x * cs - y * ss;
+    const y1 = (x * ss + y * cs) * tilt;
+    return [cx + x1 * ct - y1 * st, cy + x1 * st + y1 * ct];
+  });
+}
+function rotate(pts, cx, cy, h) {
+  const c = Math.cos(h), s = Math.sin(h);
+  return pts.map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+}
+const shrink = (pts, k) => pts.map(([x, y]) => [x * k, y * k]);
+
+function petalOutline(length, width, curl) {
+  const top = [], bottom = [];
+  for (let i = 0; i <= 10; i++) {
+    const u = i / 10;
+    const half = width * Math.sin(Math.PI * u) ** 0.7 * (1 - 0.35 * u);
+    const bend = curl * length * u * u;
+    top.push([u * length, bend - half]);
+    bottom.push([u * length, bend + half]);
+  }
+  return top.concat(bottom.reverse());
+}
+
+function drawLily(cx, cy, size, [throat, tip], bloom, [spin0, tilt, turn, curls]) {
+  const scale = 0.18 + 0.82 * bloom;
+  const spinOffset = (1 - Math.min(bloom, 1)) * 0.9;
+  const edge = mix(throat, BG, 0.8);
+  for (let k = 0; k < 6; k++) {
+    const spin = spin0 + spinOffset + k * Math.PI / 3;
+    const length = size * scale * (k % 2 === 0 ? 1 : 0.88);
+    const width = size * (k % 2 === 0 ? 0.22 : 0.27) * Math.min(1, scale ** 0.7);
+    const shape = petalOutline(length, width, curls[k]);
+    for (let step = 0; step < 6; step++) {
+      poly(place(shrink(shape, 1 - step / 6), cx, cy, spin, tilt, turn), mix(tip, throat, step / 5));
+    }
+    outline(place(shape, cx, cy, spin, tilt, turn), edge, 4);
+  }
+  if (bloom > 0.6) {
+    const reach = size * 0.55 * Math.min(1, (bloom - 0.6) / 0.4);
+    for (let k = 0; k < 6; k++) {
+      const stalk = place([[0, 0], [reach, 0]], cx, cy, spin0 + k * Math.PI / 3 + 0.4, tilt, turn);
+      line(stalk, [210, 220, 150], 1);
+      oval(stalk[1][0], stalk[1][1], 3, 2, [150, 55, 30]);
+    }
+  }
+}
+
+function drawTulip(cx, cy, size, [throat, tip], bloom, direction) {
+  const height = size * (0.45 + 0.55 * Math.min(bloom, 1.1));
+  const width = size * 0.32;
+  const shape = [];
+  for (let i = 0; i <= 10; i++) shape.push([i / 10 * height, -width * Math.sin(Math.PI * (0.15 + 0.85 * i / 10)) ** 0.8]);
+  for (let i = 10; i >= 0; i--) shape.push([i / 10 * height, width * Math.sin(Math.PI * (0.15 + 0.85 * i / 10)) ** 0.8]);
+  const lean = 0.08 + 0.38 * bloom;
+  for (const [angle, shade] of [[-lean, 0.35], [lean, 0.35], [0, 0]]) {
+    for (let step = 0; step < 5; step++) {
+      poly(rotate(shrink(shape, 1 - step / 5), cx, cy, direction + angle), mix(mix(tip, throat, step / 4), throat, shade));
+    }
+  }
+}
+
+function drawBud(cx, cy, size, [throat, tip], bloom, direction) {
+  const length = size * (0.5 + 0.5 * Math.min(bloom, 1.1));
+  const width = size * 0.32 * (0.6 + 0.4 * Math.min(bloom, 1));
+  const shape = [];
+  for (let i = 0; i < 16; i++) {
+    const a = 2 * Math.PI * i / 16;
+    const along = 0.5 + 0.5 * Math.cos(a);
+    shape.push([length * along, width * Math.sin(a) * (1 - 0.5 * along)]);
+  }
+  for (let step = 0; step < 4; step++) poly(rotate(shrink(shape, 1 - step / 5), cx, cy, direction), mix(tip, throat, step / 3));
+  oval(cx, cy, 3, 3, [60, 140, 60]);
+}
+
+function drawLeaf(base, tip, bend, width, grow) {
+  const end = [base[0] + (tip[0] - base[0]) * grow, base[1] + (tip[1] - base[1]) * grow];
+  const ctl = [(base[0] + end[0]) / 2 + bend * grow, (base[1] + end[1]) / 2];
+  const spine = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    spine.push([(1 - t) ** 2 * base[0] + 2 * (1 - t) * t * ctl[0] + t * t * end[0],
+                (1 - t) ** 2 * base[1] + 2 * (1 - t) * t * ctl[1] + t * t * end[1]]);
+  }
+  const left = [], right = [];
+  spine.forEach(([x, y], i) => {
+    const j = Math.min(i + 1, 16), k = Math.max(i - 1, 0);
+    const dx = spine[j][0] - spine[k][0], dy = spine[j][1] - spine[k][1];
+    const n = Math.hypot(dx, dy) || 1;
+    const half = width * Math.sin(Math.PI * Math.min(i / 16 + 0.04, 1)) ** 0.6;
+    left.push([x - dy / n * half, y + dx / n * half]);
+    right.push([x + dy / n * half, y - dx / n * half]);
+  });
+  poly(left.concat(right.reverse()), [40, 120, 55]);
+  line(spine, [110, 195, 105], 2);
+}
+
+// bouquet layout, fixed seed so it blooms the same way every time
+const tie = [CW / 2, CH * TIE_Y];
+const flowers = FLOWERS.slice().sort((a, b) => a[1] - b[1]).map(([fx, fy, kind, size, palette]) => {
+  const head = [fx * CW, fy * CH];
+  const direction = Math.atan2(head[1] - tie[1], head[0] - tie[0]);
+  const shape = [uni(0, 2 * Math.PI), uni(0.62, 0.8), uni(-0.5, 0.5), Array.from({length: 6}, () => uni(-0.12, 0.12))];
+  const reach = Math.hypot(head[0] - tie[0], head[1] - tie[1]);
+  const stemStart = 0.5 + uni(0, 0.8);
+  const stemTime = reach / 260;
+  return {
+    head, kind, size, palette: PALETTES[palette], direction, shape, stemStart, stemTime,
+    bloomStart: stemStart + stemTime - 0.15,
+    bloomTime: kind === "lily" ? 1.3 : 1.0,
+    swayPhase: uni(0, 2 * Math.PI),
+    root: [tie[0] + uni(-14, 14), CH * BOTTOM_Y]
+  };
+});
+const leaves = [
+  [[tie[0] - 4, tie[1]], [tie[0] - 175, CH * 0.56], -40, 5, 0.6],
+  [[tie[0] + 4, tie[1]], [tie[0] + 175, CH * 0.56], 40, 5, 0.7],
+  [[tie[0] - 2, tie[1]], [tie[0] - 95, CH * 0.50], -20, 4, 0.9],
+  [[tie[0] + 2, tie[1]], [tie[0] + 95, CH * 0.50], 20, 4, 1.0],
+  [[tie[0], tie[1] + 10], [tie[0] - 130, CH * 0.70], -25, 5, 0.4],
+  [[tie[0], tie[1] + 10], [tie[0] + 130, CH * 0.70], 25, 5, 0.45]
+];
+
+function drawFrame(now) {
+  g.setTransform(SC, 0, 0, SC, 0, 0);
+  g.fillStyle = rgb(BG);
+  g.fillRect(0, 0, CW, CH);
+
+  const tails = smooth(now / 0.6);
+  for (const f of flowers) {
+    line([tie, [tie[0] + (f.root[0] - tie[0]) * tails, tie[1] + (f.root[1] - tie[1]) * tails]], STEM, 2);
+  }
+  for (const [base, tip, bend, w, start] of leaves) {
+    const grow = smooth((now - start) / 1.6);
+    if (grow > 0) drawLeaf(base, tip, bend, w, grow);
+  }
+  const heads = [];
+  for (const f of flowers) {
+    const grow = smooth((now - f.stemStart) / f.stemTime);
+    if (grow <= 0) continue;
+    const hx = f.head[0] + Math.sin(now * 0.9 + f.swayPhase) * 2.5 * grow;
+    const end = [tie[0] + (hx - tie[0]) * grow, tie[1] + (f.head[1] - tie[1]) * grow];
+    line([tie, end], STEM, 2);
+    heads.push([f, end]);
+  }
+  for (const [f, [hx, hy]] of heads) {
+    if (now < f.bloomStart) continue;
+    const bloom = easeOutBack((now - f.bloomStart) / f.bloomTime);
+    if (f.kind === "lily") drawLily(hx, hy, f.size, f.palette, bloom, f.shape);
+    else if (f.kind === "tulip") drawTulip(hx, hy, f.size, f.palette, bloom, f.direction);
+    else drawBud(hx, hy, f.size, f.palette, bloom, f.direction);
+  }
+  const ribbon = smooth((now - 1.0) / 0.5);
+  if (ribbon > 0) {
+    const half = 16 * ribbon;
+    g.fillStyle = "rgb(235,90,160)";
+    g.fillRect(tie[0] - half, tie[1] - 7, half * 2, 14);
+    line([[tie[0] - half, tie[1] - 2], [tie[0] + half, tie[1] - 2]], [255, 190, 220], 2);
+  }
+}
+
+// average each 4 x 8 block into one colored character
+const cellChar = new Uint8Array(COLS * ROWS);
+const cellColor = new Array(COLS * ROWS);
+function toCells() {
+  const d = g.getImageData(0, 0, OW, OH).data;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      // n counts every touched pixel; the color comes from solid ones, so soft edges don't dim it
+      let n = 0, solid = 0, sr = 0, sg = 0, sb = 0, er = 0, eg = 0, eb = 0;
+      for (let y = r * 8; y < r * 8 + 8; y++) {
+        let i = (y * OW + c * 4) * 4;
+        for (let x = 0; x < 4; x++, i += 4) {
+          const R = d[i], G = d[i + 1], B = d[i + 2];
+          const diff = Math.abs(R - BG[0]) + Math.abs(G - BG[1]) + Math.abs(B - BG[2]);
+          if (diff <= 6) continue;
+          n++; er += R; eg += G; eb += B;
+          if (diff > 90) { solid++; sr += R; sg += G; sb += B; }
+        }
+      }
+      const k = r * COLS + c;
+      const coverage = n / 32;
+      if (coverage <= 0.08) { cellChar[k] = 0; continue; }
+      const m = solid || n;
+      const R = (solid ? sr : er) / m, G = (solid ? sg : eg) / m, B = (solid ? sb : eb) / m;
+      const level = ((0.299 * R + 0.587 * G + 0.114 * B) / 255) ** 0.6 * (0.6 + 0.4 * coverage);
+      cellChar[k] = 1 + Math.min(Math.floor(level * (RAMP.length - 1)), RAMP.length - 2);
+      cellColor[k] = `rgb(${R | 0},${G | 0},${B | 0})`;
+    }
+  }
+}
+
+const view = document.getElementById("art");
+const ctx = view.getContext("2d");
+let cellW = 5, cellH = 10;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cellW = Math.min(innerWidth * 0.96 / COLS, innerHeight * 0.96 / (ROWS * 2));
+  cellH = cellW * 2;
+  view.style.width = cellW * COLS + "px";
+  view.style.height = cellH * ROWS + "px";
+  view.width = Math.round(cellW * COLS * dpr);
+  view.height = Math.round(cellH * ROWS * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = `${cellW * 1.65}px Menlo, Monaco, "DejaVu Sans Mono", Consolas, monospace`;
+  ctx.textBaseline = "top";
+}
+addEventListener("resize", resize);
+resize();
+
+const stars = Array.from({length: 140}, () => [Math.floor(Math.random() * COLS), Math.floor(Math.random() * ROWS), Math.random() * 6.28, 0.6 + Math.random()]);
+const snow = Array.from({length: 60}, () => [Math.random() * COLS, Math.random() * ROWS, 0.8 + Math.random() * 1.4, Math.random() * 6.28]);
+const STAR_SHADES = [60, 110, 170, 230].map(s => `rgb(${s},${s},${s + 15})`);
+const SNOW_CHARS = ".'*";
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let start = performance.now(), last = 0, prev = performance.now();
+
+function render(ms) {
+  const now = reduce ? 99 : (ms - start) / 1000;
+  const dt = Math.min(0.1, (ms - prev) / 1000);
+  prev = ms;
+  drawFrame(now);
+  toCells();
+
+  ctx.fillStyle = rgb(BG);
+  ctx.fillRect(0, 0, cellW * COLS, cellH * ROWS);
+
+  for (const [c, r, phase, speed] of stars) {
+    if (cellChar[r * COLS + c]) continue;
+    const b = 0.5 + 0.5 * Math.sin(now * speed + phase);
+    ctx.fillStyle = STAR_SHADES[Math.floor(b * 3.99)];
+    ctx.fillText(".", c * cellW, r * cellH);
+  }
+
+  ctx.fillStyle = "rgb(170,165,190)";
+  for (const f of snow) {
+    if (!reduce) {
+      f[1] += f[2] * dt;
+      f[0] += Math.sin(now * 0.7 + f[3]) * dt * 0.6;
+      if (f[1] >= ROWS) { f[1] = -1; f[0] = Math.random() * COLS; }
+    }
+    const c = Math.floor(f[0]), r = Math.floor(f[1]);
+    if (c >= 0 && c < COLS && r >= 0 && r < ROWS && !cellChar[r * COLS + c]) {
+      ctx.fillText(SNOW_CHARS[Math.floor(f[3]) % 3], c * cellW, r * cellH);
+    }
+  }
+
+  for (let k = 0; k < COLS * ROWS; k++) {
+    if (!cellChar[k]) continue;
+    ctx.fillStyle = cellColor[k];
+    ctx.fillText(RAMP[cellChar[k]], (k % COLS) * cellW, Math.floor(k / COLS) * cellH);
+  }
+}
+
+function loop(ms) {
+  if (ms - last >= 1000 / FPS - 2) { render(ms); last = ms; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function replay() { start = performance.now(); }
+document.body.addEventListener("click", replay);
+addEventListener("keydown", e => { if (e.key === "r" || e.key === "R" || e.key === " ") replay(); });
+}
+</script>
+</body>
+</html>
