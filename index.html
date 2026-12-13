@@ -53,7 +53,13 @@ const FLOWERS = [
   [0.61, 0.46, "tulip", 50, "rose"], [0.50, 0.57, "tulip", 48, "stargazer"], [0.30, 0.60, "bud", 26, "blush"],
   [0.68, 0.60, "bud", 26, "white"], [0.14, 0.34, "bud", 24, "stargazer"], [0.87, 0.38, "bud", 24, "hotpink"],
   [0.37, 0.21, "lily", 82, "hotpink"], [0.62, 0.27, "lily", 80, "blush"], [0.68, 0.45, "bud", 26, "rose"],
-  [0.32, 0.13, "tulip", 46, "blush"], [0.71, 0.14, "bud", 26, "white"]
+  [0.32, 0.13, "tulip", 46, "blush"], [0.71, 0.14, "bud", 26, "white"],
+  [0.40, 0.10, "bud", 26, "stargazer"], [0.60, 0.09, "tulip", 44, "hotpink"], [0.53, 0.15, "lily", 76, "blush"],
+  [0.26, 0.18, "lily", 78, "rose"], [0.75, 0.20, "lily", 80, "hotpink"], [0.17, 0.30, "tulip", 44, "hotpink"],
+  [0.85, 0.29, "tulip", 44, "rose"], [0.47, 0.33, "lily", 84, "white"], [0.70, 0.35, "tulip", 46, "white"],
+  [0.30, 0.38, "lily", 80, "rose"], [0.58, 0.40, "tulip", 48, "blush"], [0.12, 0.42, "bud", 22, "white"],
+  [0.90, 0.44, "bud", 22, "stargazer"], [0.42, 0.52, "lily", 76, "stargazer"], [0.62, 0.55, "lily", 76, "blush"],
+  [0.24, 0.55, "bud", 24, "hotpink"], [0.78, 0.56, "bud", 24, "blush"]
 ];
 const TIE_Y = 0.80, BOTTOM_Y = 0.985;
 
@@ -235,7 +241,7 @@ function drawFrame(now) {
 
   // once it has bloomed, the bouquet turns slowly around its stems like it sits on a turntable
   const since = Math.max(0, now - finish);
-  const turn = 0.35 * since * since / (since + 2);
+  const turn = 0.24 * since * since / (since + 2);
   const cs = Math.cos(turn), sn = Math.sin(turn);
   const project = (x, y, z) => {
     const dx = x - tie[0];
